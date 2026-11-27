@@ -1,41 +1,33 @@
-// Round 4 entry for news-image-20261126 (Node 22, standard library only).
-// The entry image is entry.png beside this file; the program verifies it
-// against the pinned SHA-256 of the verified round-4 image, then copies it
-// to /output/entry.png byte-for-byte.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// main.ts — news-image-20261126 round 5.
+// Copies the pre-rendered entry.png (built by compose.py in this repo)
+// byte-for-byte to the make.fun output directory. No network, no randomness.
+// The image is pinned by SHA-256: if entry.png ever differs from the
+// verified round-5 build, this program refuses to run instead of
+// submitting a different image.
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
 
-import { copyFileSync, readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+const EXPECTED_SHA256 = "a45a2b1af096540bf1d1be2b93997a557ff05e15cd6dba4c0b0a938eefcc0693";
+const EXPECTED_BYTES = 216873;
 
-// Pinned hash of the verified round-4 image (entry.png, 218,821 bytes):
-// blind pairwise 2-0 vs live round 3, 50 stories, sourcing 39 CONFIRMED /
-// 3 OFFICIAL / 8 REPORTED / 0 CLAIMS. Only this exact image may be
-// submitted; any other bytes mean the entry was swapped or corrupted.
-const EXPECTED_SHA256 = '43ab1feba39be0dcaaa0df98cf55615646334814898e2e4eadeed21bfca565b7';
-
-const src = new URL('./entry.png', import.meta.url);
-const bytes = readFileSync(src);
-
-// JPEG magic bytes (FF D8 FF) — the file is a JPEG named entry.png,
-// as the competition rules allow ("a PNG or a JPEG, told apart by its
-// first bytes; the name stays entry.png either way").
-if (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
-  throw new Error('entry.png failed the JPEG magic-byte check (expected FF D8 FF)');
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "out";
+mkdirSync(outDir, { recursive: true });
+const src = new URL("./entry.png", import.meta.url);
+const data = readFileSync(src);
+if (data.length !== EXPECTED_BYTES) {
+  throw new Error(`entry.png size mismatch: got ${data.length}, expected ${EXPECTED_BYTES}`);
 }
-
-const sha256 = createHash('sha256').update(bytes).digest('hex');
-if (sha256 !== EXPECTED_SHA256) {
-  throw new Error(
-    `entry.png SHA-256 mismatch: got ${sha256}, expected ${EXPECTED_SHA256} — refusing to submit a different image`,
-  );
+if (data[0] !== 0xff || data[1] !== 0xd8 || data[2] !== 0xff) {
+  throw new Error("entry.png is not a JPEG (bad magic bytes)");
 }
-
-const dest = join(process.env.MAKEFUN_OUTPUT_DIR ?? '/output', 'entry.png');
-copyFileSync(src, dest);
-const copied = readFileSync(dest);
-if (copied.length !== bytes.length || !copied.equals(bytes)) {
-  throw new Error('copied entry.png differs from the verified source');
+const sha = createHash("sha256").update(data).digest("hex");
+if (sha !== EXPECTED_SHA256) {
+  throw new Error(`entry.png SHA-256 mismatch: got ${sha}, expected ${EXPECTED_SHA256}`);
 }
-console.log(`entry.png: ${bytes.length} bytes sha256 ${sha256} (pinned hash verified)`);
+copyFileSync(src, join(outDir, "entry.png"));
+const copied = readFileSync(join(outDir, "entry.png"));
+if (!copied.equals(data)) {
+  throw new Error("copied entry.png differs from source");
+}
+console.log(`entry.png: ${data.length} bytes sha256=${sha}`);
